@@ -6,6 +6,8 @@ Python.
 
 ![A note in the GitHub style, light theme, with the outline and menu open](docs/github-light.png)
 
+![The same note in the Obsidian style, dark theme](docs/obsidian-dark.png)
+
 ## Features
 
 - **GitHub**: tables, task lists, alerts, footnotes, KaTeX math, Mermaid,
@@ -17,8 +19,8 @@ Python.
 - **Styles**: GitHub or Obsidian; light, dark, or auto.
 - **Live**: every edit, without flicker; images reload when they change on
   disk.
-- **Sync**: the page follows the cursor, double-click jumps back, checkboxes
-  toggle the buffer.
+- **Sync**: the page opens at the cursor and follows it, double-click jumps
+  back, checkboxes toggle the buffer.
 - **Reading**: outline, Vim keys, full width; one tab can follow your
   buffers.
 - **Light and safe**: Neovim never parses markdown; localhost only,
@@ -103,7 +105,6 @@ require('mdpv').setup({
 ## Limitations
 
 - KaTeX, not GitHub's MathJax: near-identical, not glyph-exact.
-- Frontmatter nested deeper than one level is hidden.
 - Relative links can't reach above the file's directory.
 - Linked `.md` files open as static pages; `![[note]]` embeds become links.
 - Highlighting covers about 80 common languages; others render plain.

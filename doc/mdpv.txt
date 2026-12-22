@@ -122,7 +122,7 @@ Obsidian   callouts: GitHub's alerts plus Obsidian's types, custom titles,
 ==============================================================================
 6. SYNC AND JUMPING                                    *mdpv-sync* *mdpv-jump*
 
-The page scrolls to the cursor line and marks the block under it. On a
+The page opens at the cursor line, follows it, and marks its block. On a
 heading line, the URL hash follows (`#heading`).
 
 Two switches in the menu (|mdpv-menu|):
@@ -134,7 +134,7 @@ Two switches in the menu (|mdpv-menu|):
 With `scroll_sync = false` both are off and hidden.
 
 Double-click the page to jump: the cursor lands on the line clicked, folds
-open, view centered. Works regardless of `scroll_sync`.
+open, view centered; |CTRL-O| goes back. Works regardless of `scroll_sync`.
 
 ==============================================================================
 7. FOLLOWING BUFFERS                                             *mdpv-follow*
@@ -170,8 +170,8 @@ open tab, across sessions.
 STYLES                                                           *mdpv-styles*
 
   github     github-markdown-css (default)
-  obsidian   Obsidian's default theme: colors, headings, lists, callouts,
-             checkboxes, code; frontmatter as Properties
+  obsidian   after Obsidian: Inter, purple accent, tinted callouts, list
+             guides, rounded tables; frontmatter as Properties
 
 Each works in every theme: light, dark, or auto (follows the system). Only
 CSS changes; the markup and text column are the same, and switching keeps
@@ -180,10 +180,14 @@ your place.
 OUTLINE                                                         *mdpv-outline*
 
 A rail of dashes, one per heading, with the current section marked. Hover
-to expand it into the heading list; click a heading to go there.
+to expand it into the heading list; click a heading to go there. Windows
+1660px and wider keep the list open, except at full width.
 
 RENDERING                                                   *mdpv-rendering*
 
+- Tables wrap; one still too wide scrolls sideways. Other tables keep their
+  header in view.
+- A diagram that fails to parse shows the error and its last good drawing.
 - Task checkboxes toggle the buffer's line, unless it isn't modifiable.
 - Code blocks get a copy button. The highlighter warms up with the page;
   each language, KaTeX, and Mermaid load on first use.

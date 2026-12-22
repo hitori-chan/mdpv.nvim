@@ -15,11 +15,16 @@ lua/mdpv/files.lua     file serving: streaming, ranges, 304
 lua/mdpv/watch.lua     fs watchers for image reload
 lua/mdpv/health.lua    :checkhealth mdpv
 assets/index.html      page shell template
-assets/js/             ES modules: main, render, highlight, typeset, sync, outline, ui, util, icons
+assets/js/             ES modules
+  main, ui, util, icons    wiring, menu and keys, preferences and scrolling
+  syntax, frontmatter      markdown-it plugins, YAML header
+  render, highlight        DOM passes, code colors
+  patch, typeset, tables   block diff, KaTeX and Mermaid, table scrolling
+  sync, outline, scheme    cursor, headings, light/dark
 assets/mdpv.css        page chrome, extra callout kinds, tags
 assets/obsidian.css    Obsidian style
 assets/vendor/         pinned third-party code
-scripts/               check.sh (lint gate), vendor.sh, theme.lua, grammars.mjs
+scripts/               check.sh (lint gate), vendor.sh, theme.lua, grammars.mjs, inter.mjs
 tests/                 suites, cdp.js (DevTools driver), fixtures
 ```
 
@@ -29,9 +34,9 @@ tests/                 suites, cdp.js (DevTools driver), fixtures
 2. When it fires and a tab is attached, the buffer is JSON-encoded once per
    revision and pushed over SSE.
 3. The page renders: markdown-it with GitHub and Obsidian rules → DOMPurify
-   (only if the source has raw HTML) → passes that reshape the output into
-   GitHub's markup and highlight code → morphdom. KaTeX and Mermaid typeset
-   after the diff. Hidden tabs render when shown.
+   (only if there is raw HTML) → passes that reshape the output into GitHub's
+   markup and highlight code → block diff. KaTeX and Mermaid typeset after the
+   diff. Hidden tabs render when shown.
 
 Neovim never parses markdown. Socket callbacks run in libuv's fast context;
 anything touching editor state goes through `vim.schedule`.
@@ -57,9 +62,13 @@ anything touching editor state goes through `vim.schedule`.
   vault detection. Obsidian syntax only claims text GitHub shows literally.
 - **Render in the browser.** markdown-it with GFM plugins is close to
   cmark-gfm; fidelity comes from emitting GitHub's exact markup for its CSS.
-- **Sanitize only when needed.** Raw HTML needs `<[A-Za-z!?/]` in the
-  source; without it, markdown-it's output is safe (links, wikilinks
-  included, are validated). CSP `script-src 'self'` is the backstop.
+- **Sanitize only when needed.** Without raw HTML tokens, markdown-it's
+  output is safe (links, wikilinks included, are validated). CSP
+  `script-src 'self'` is the backstop.
+- **Diff by block.** Top-level blocks are matched by their HTML; morphdom
+  only sees the ones that changed. Unchanged blocks keep their nodes, so
+  diagrams aren't redrawn; a diagram that fails to parse keeps its last
+  drawing next to the error.
 - **Tokens, not servers.** One lazy server; each preview is a 128-bit token
   on it. Ephemeral port by default.
 - **Binding epochs.** Rebinding a preview bumps an epoch, so stale
@@ -80,11 +89,18 @@ anything touching editor state goes through `vim.schedule`.
 - **Styles are CSS only.** `obsidian.css`, scoped to
   `:root[data-style='obsidian']`, remaps github-markdown variables (code
   colors included) and the chrome tokens; markup and page geometry (text
-  column, insets) never change. Values and variable names come from
-  Obsidian's default theme (`publish.obsidian.md/app.css`).
-- **Reflows keep the reader's place.** Style, full width, and outline
+  column, insets) never change. Variable names are Obsidian's, values are
+  ours: text colors keep 4.5:1 contrast on every surface. Mermaid reads its
+  palette from the same tokens.
+- **Tables wrap before they scroll.** Long paths and identifiers get `<wbr>`
+  after separators; a table still too wide scrolls in its own box. The
+  others get a sticky header.
+- **Reflows keep the reader's place.** Edits, style, full width, and outline
   re-pin the block under the viewport anchor; browser scroll anchoring
   gives up when margins and widths change around it.
+- **Open at the cursor.** The page carries the cursor line and starts there;
+  a `#heading` or a reload wins. Never on connect: a reconnect would pull
+  the reader back.
 - **Path-versioned assets.** Relative imports, lazy vendor scripts, and
   KaTeX fonts inherit the version.
 - **Bounded.** 16 KiB headers, 4 KiB bodies, 3 s request timeout, 256
@@ -127,7 +143,7 @@ when the server starts: run `:Preview stop` after editing assets.
 ## Vendored assets
 
 ```sh
-./scripts/vendor.sh   # re-download pinned versions, fold the theme, compile grammars (needs nvim, node)
+./scripts/vendor.sh   # re-download pinned versions, fold the theme, compile grammars, subset Inter (needs nvim, node)
 ```
 
 Pins and the highlighted languages live in `scripts/vendor.sh`; versions are
