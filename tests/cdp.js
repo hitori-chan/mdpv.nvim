@@ -26,6 +26,16 @@
 //                                          highlighted; after the Lua side
 //                                          edits it, print CLEAN (or FLASH if
 //                                          it ever showed unhighlighted).
+//   node tests/cdp.js stable <url>         scroll down and print READY; after
+//                                          the Lua side inserts a paragraph at
+//                                          the top, print STABLE <drift px of
+//                                          the block being read> <SAME|REDRAWN
+//                                          diagram> ADDED <blocks inserted
+//                                          or moved>.
+//   node tests/cdp.js typing <url>         print AT <scrollY> once the page is
+//                                          at the editor's cursor; after the
+//                                          Lua side moves it and types, print
+//                                          CURSOR <px off its place>.
 //   node tests/cdp.js toggle-task <url>    print LOADED, click the first
 //                                          unchecked task checkbox with a
 //                                          trusted click (prints CLICKED
@@ -278,6 +288,8 @@ async function run(wsUrl) {
         await send('Input.dispatchMouseEvent', { type, x: info.x, y: info.y, button: 'left', clickCount }, sid);
       }
     }
+    // Closing the browser would cancel a request still on its way.
+    await until("performance.getEntriesByType('resource').some((e) => e.name.includes('/sync/'))");
     console.log('JUMPED ' + info.line);
     return die('', 0);
   }
@@ -350,6 +362,44 @@ async function run(wsUrl) {
     if (!seen) return die('TIMEOUT: the edit never arrived', 1);
     await sleep(300);
     console.log(((await evaluate('window.mdpvFlash')) ? 'FLASH' : 'CLEAN') + ' HIGHLIGHTED');
+    return die('', 0);
+  }
+
+  if (mode === 'stable') {
+    if (!(await until("document.querySelector('#content .mdpv-mermaid.mdpv-typeset svg') !== null", 10000))) {
+      return die('TIMEOUT: diagram never drawn', 1);
+    }
+    await evaluate(`(() => {
+      const h = document.getElementById('mermaid');
+      window.scrollTo({ top: h.getBoundingClientRect().top + scrollY - innerHeight * 0.3, behavior: 'instant' });
+      window.mdpvBlock = h;
+      window.mdpvTop = h.getBoundingClientRect().top;
+      window.mdpvSvg = document.querySelector('#content .mdpv-mermaid svg');
+      window.mdpvAdded = 0;
+      new MutationObserver((records) => {
+        for (const r of records) window.mdpvAdded += r.addedNodes.length;
+      }).observe(document.getElementById('content'), { childList: true });
+    })()`);
+    console.log('READY');
+    if (!(await until("document.getElementById('content').textContent.includes('Inserted above')", 10000))) {
+      return die('TIMEOUT: the edit never arrived', 1);
+    }
+    await sleep(300);
+    console.log(await evaluate(`'STABLE ' + Math.trunc(Math.abs(document.getElementById('mermaid').getBoundingClientRect().top - window.mdpvTop)) +
+      (document.contains(window.mdpvSvg) ? ' SAME' : ' REDRAWN') + ' ADDED ' + window.mdpvAdded`));
+    return die('', 0);
+  }
+
+  if (mode === 'typing') {
+    if (!(await until('scrollY > 200', 5000))) return die('FAIL: the page opened at the top', 1);
+    console.log('AT ' + (await evaluate('Math.round(scrollY)')));
+    if (!(await until("document.getElementById('content').textContent.includes('Typed here')", 10000))) {
+      return die('TIMEOUT: the edit never arrived', 1);
+    }
+    await sleep(1500); // the smooth scroll
+    console.log('CURSOR ' + (await evaluate(
+      "Math.round(Math.abs(document.querySelector('#content .mdpv-cursor').getBoundingClientRect().top - innerHeight * 0.35))",
+    )));
     return die('', 0);
   }
 

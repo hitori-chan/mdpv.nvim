@@ -50,13 +50,13 @@ export function initSync(article, { live, scrollSync, outline }) {
   let cursorEl = null;
   let pending = 0; // a line that arrived while the tab was hidden
   let lastSent = 0;
+  let chaseId = 0; // the glide taking the page to the cursor
 
   function blockAt(line) {
     const i = bisect(blocks, line, lineOf);
     let el = i === -1 ? null : blocks[i];
     // Fenced code maps its line on <code>; mark the block instead.
-    if (el?.tagName === 'CODE' && el.parentElement?.tagName === 'PRE') el = el.parentElement;
-    return el;
+    return el?.closest('.mdpv-pre') ?? el;
   }
 
   function paintCursor() {
@@ -101,6 +101,8 @@ export function initSync(article, { live, scrollSync, outline }) {
     }
   }
 
+  const goToCursor = (behavior) => glide(yOf(cursorLine) - innerHeight * ANCHOR, behavior);
+
   /** Editor cursor moved to `line`. */
   function follow(line) {
     if (!scrollSync || !flag('follow')) return;
@@ -110,7 +112,7 @@ export function initSync(article, { live, scrollSync, outline }) {
     }
     lastSent = line; // don't POST straight back what we just applied
     cursorLine = line;
-    glide(yOf(line) - innerHeight * ANCHOR);
+    chaseId = goToCursor('smooth');
     paintCursor();
     outline.activeByLine(line);
     hashFor(line);
@@ -192,6 +194,20 @@ export function initSync(article, { live, scrollSync, outline }) {
       paintCursor();
     },
     follow,
+    /** First paint: mark the cursor's block and, unless the page has a place
+     *  of its own (a reload, a #heading), open there. */
+    open(line, go) {
+      if (!scrollSync || !flag('follow') || !line) return;
+      lastSent = line;
+      cursorLine = line;
+      if (go) goToCursor('instant');
+      paintCursor();
+    },
+    /** A follow is still scrolling: a render under it moves its target. */
+    chasing: () => chaseId > 0 && gliding(chaseId),
+    chase: () => {
+      chaseId = goToCursor('smooth');
+    },
     /** The tab became visible: apply a cursor line that arrived meanwhile. */
     catchUp() {
       if (pending) {

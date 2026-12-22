@@ -8,6 +8,7 @@
 // they inherit the asset version in its path.
 
 import { OCTICON } from './icons.js';
+import { isDark } from './scheme.js';
 import { load, root } from './util.js';
 
 const vendor = (path) => new URL(`../vendor/${path}`, import.meta.url).href;
@@ -24,13 +25,66 @@ const loadKatex = once(() =>
   ]),
 );
 
-export const isDark = () =>
-  root.dataset.theme === 'dark' || (root.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+// Diagrams: GitHub's look is Mermaid's stock themes; the Obsidian style feeds
+// its own palette to Mermaid's `base` theme.
+const probe = document.createElement('span');
+function color(token) {
+  probe.style.color = `var(${token})`;
+  article.append(probe); // resolves light-dark() to the rgb() Mermaid can parse
+  const value = getComputedStyle(probe).color;
+  probe.remove();
+  return value;
+}
 
-const mermaidConfig = () => ({ startOnLoad: false, securityLevel: 'strict', theme: isDark() ? 'dark' : 'default' });
+function mermaidConfig() {
+  const config = { startOnLoad: false, securityLevel: 'strict', theme: isDark() ? 'dark' : 'default' };
+  if (root.dataset.style !== 'obsidian') return config;
+  const [bg, surface, raised, line, text, muted, accent] = [
+    '--background-primary',
+    '--background-secondary',
+    '--background-tertiary',
+    '--diagram-line',
+    '--text-normal',
+    '--text-muted',
+    '--interactive-accent',
+  ].map(color);
+  return {
+    ...config,
+    theme: 'base',
+    themeVariables: {
+      darkMode: isDark(),
+      fontFamily: getComputedStyle(article).fontFamily,
+      fontSize: '15px',
+      background: bg,
+      primaryColor: raised,
+      primaryTextColor: text,
+      primaryBorderColor: accent,
+      secondaryColor: surface,
+      secondaryTextColor: text,
+      secondaryBorderColor: line,
+      tertiaryColor: surface,
+      tertiaryTextColor: text,
+      tertiaryBorderColor: line,
+      lineColor: line,
+      textColor: text,
+      titleColor: text,
+      clusterBkg: surface,
+      clusterBorder: line,
+      edgeLabelBackground: bg,
+      noteBkgColor: surface,
+      noteTextColor: muted,
+      noteBorderColor: line,
+    },
+  };
+}
+
+const article = document.getElementById('content');
 let mermaidLoaded = null;
 const loadMermaid = once(
-  () => (mermaidLoaded = load('script', { src: vendor('mermaid.min.js') }).then(() => window.mermaid.initialize(mermaidConfig()))),
+  () =>
+    (mermaidLoaded = Promise.all([load('script', { src: vendor('mermaid.min.js') }), document.fonts.ready]).then(() =>
+      window.mermaid.initialize(mermaidConfig()),
+    )),
 );
 
 function typesetMath(article, current, options) {
@@ -128,9 +182,15 @@ function typesetMermaid(article, current) {
         div.innerHTML = svg; // vendored mermaid in strict mode
         div.classList.remove('mdpv-zoomed'); // a re-theme replaces a zoomed view
         addDiagramControls(div);
-      } catch {
+        div.classList.remove('mdpv-error');
+        delete div.dataset.error;
+      } catch (err) {
         document.getElementById(`d${id}`)?.remove(); // mermaid's error scratch node
-        div.classList.add('mdpv-error'); // invalid diagram: the source stays visible
+        if (!current()) return;
+        // Mid-edit the last good drawing stays, dimmed; with none, the source shows.
+        if (!div.querySelector('svg')) div.textContent = div.dataset.mdpvSrc;
+        div.classList.add('mdpv-error');
+        div.dataset.error = String(err?.message ?? err).split('\n').slice(0, 3).join('\n');
       }
       div.classList.add('mdpv-typeset');
     }
@@ -143,7 +203,7 @@ export function typeset(article, features, current) {
   if (features.mermaid !== false) typesetMermaid(article, current);
 }
 
-/** Effective color scheme changed: redraw diagrams in the matching theme.
+/** Color scheme or style changed: redraw diagrams in the matching theme.
  *  Each keeps its old drawing until the new one replaces it (no reflow);
  *  failed ones show source, which has no theme. */
 export function retheme(article, current) {

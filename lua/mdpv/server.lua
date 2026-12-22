@@ -78,7 +78,8 @@ local ROOT_ATTRS = { 'theme', 'style', 'wide', 'outline', 'follow', 'syncback', 
 --- Fill the page template. Main loop only (preferences live under stdpath).
 ---@param title string
 ---@param boot_json string
-local function page_shell(title, boot_json)
+---@param line integer? cursor line to open at
+local function page_shell(title, boot_json, line)
   local p = prefs.resolve(assert(state.config))
   local attrs = {}
   for _, key in ipairs(ROOT_ATTRS) do
@@ -94,6 +95,7 @@ local function page_shell(title, boot_json)
       -- violate the CSP). Escaping '<' prevents a '</script>' breakout and
       -- is transparent to JSON.parse.
       BOOT = (boot_json:gsub('<', '\\u003c')),
+      LINE = tostring(line or ''),
     })
   )
 end
@@ -141,7 +143,7 @@ local function route_page(sock, req, token)
     if not (pv and json and state.listener) then
       return respond(sock, 404, page_headers(), CLOSED_PAGE, req.head_only)
     end
-    respond(sock, 200, page_headers(), page_shell(pv.title, json), req.head_only)
+    respond(sock, 200, page_headers(), page_shell(pv.title, json, pv:cursor_line()), req.head_only)
   end)
 end
 

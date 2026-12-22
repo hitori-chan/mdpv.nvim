@@ -1,7 +1,8 @@
 // Floating outline. Collapsed, it is a rail of dashes — one per heading,
 // longer for higher levels, the section in view accented — that covers next
 // to nothing. Hovering (after a short intent delay) or focusing it expands
-// it in place into the full heading list; leaving collapses it. Rebuilt only
+// it in place into the full heading list; leaving collapses it. A window with
+// room beside the text column keeps it expanded. Rebuilt only
 // when the headings change; scroll-spied against the same viewport anchor as
 // scroll sync. Corner-parked by drag like the menu button.
 
@@ -108,6 +109,13 @@ export function initOutline(article) {
     const h = heads[[...list.children].indexOf(a)];
     if (h) jump(h);
   });
+
+  // Text column (1012px) plus the list's width and margins on both sides.
+  const roomy = matchMedia('(min-width: 1660px)');
+  const pin = () => toc.classList.toggle('pinned', roomy.matches && !flag('wide'));
+  pin();
+  roomy.addEventListener('change', pin);
+  onPref('wide', pin);
 
   let raf = 0;
   addEventListener(

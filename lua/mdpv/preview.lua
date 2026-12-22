@@ -150,6 +150,15 @@ function Preview:sync_cursor()
   end
 end
 
+--- Cursor line for a page being loaded, so it opens where you are. Part of the
+--- page, not an event on connect: that would pull the reader back each time.
+---@return integer? line nil at the top, unseen, or without scroll sync
+function Preview:cursor_line()
+  local win = self.config.scroll_sync ~= false and self:window()
+  local line = win and vim.api.nvim_win_get_cursor(win)[1] or 1
+  return line > 1 and line or nil
+end
+
 --- Messages POSTed by the page:
 ---   { line = N }                          page scrolled ("move cursor on scroll")
 ---   { line = N, jump = true }             double-click: jump there, centered
@@ -172,6 +181,11 @@ function Preview:message(msg)
   local line = math.max(1, math.min(math.floor(msg.line), vim.api.nvim_buf_line_count(self.bufnr)))
   -- Recorded first: the CursorMoved this causes must not echo back.
   self.last_line = line
+  if msg.jump == true then
+    vim.api.nvim_win_call(win, function()
+      vim.cmd("normal! m'") -- <C-o> goes back
+    end)
+  end
   vim.api.nvim_win_set_cursor(win, { line, 0 })
   if msg.jump == true then
     pcall(vim.api.nvim_win_call, win, function()

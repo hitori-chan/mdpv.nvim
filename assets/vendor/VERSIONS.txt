@@ -12,3 +12,4 @@ Pinned vendor versions (refresh with scripts/vendor.sh):
   katex                  0.17.0
   mermaid                11.16.0
   morphdom               2.7.8
+  inter (fontsource)     5.3.2

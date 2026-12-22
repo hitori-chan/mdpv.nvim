@@ -326,6 +326,26 @@ check(
   hres.stdout:match('^[^\r\n]*')
 )
 
+-- --- The page opens at the cursor; connecting never scrolls -------------------
+-- (A scroll event per connection would pull the reader back on each reconnect.)
+
+vim.api.nvim_win_set_cursor(0, { 4, 0 })
+local at_cursor = http({ base .. '/p/' .. token }).stdout
+check('page carries the cursor line', at_cursor:find('id="mdpv-boot" data-line="4"', 1, true) ~= nil)
+local connect = vim.system({ 'curl', '-sN', '--max-time', '0.5', base .. '/events/' .. token }, { text = true })
+local connect_out
+vim.wait(3000, function()
+  connect_out = connect_out or (connect:is_closing() and connect:wait(1).stdout) or nil
+  return connect_out ~= nil
+end)
+check(
+  'connecting sends the document but no scroll',
+  connect_out ~= nil
+    and connect_out:find('event: update', 1, true) ~= nil
+    and connect_out:find('event: scroll', 1, true) == nil
+)
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
 -- --- SSE: initial content + live edit ---------------------------------------
 
 local sse_done = false

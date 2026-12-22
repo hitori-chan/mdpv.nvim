@@ -16,6 +16,7 @@ GH_MD_CSS=5.9.0
 KATEX=0.17.0
 MERMAID=11.16.0
 MORPHDOM=2.7.8
+INTER=5.3.2 # @fontsource-variable/inter
 
 # Highlighted languages (starry-night scopes); embedded grammars come along.
 GRAMMARS="
@@ -83,6 +84,13 @@ curl -fsSL "https://registry.npmjs.org/katex/-/katex-$KATEX.tgz" \
   | tar -xz -C katex --strip-components=2 --wildcards \
       package/dist/katex.min.js package/dist/katex.min.css 'package/dist/fonts/*.woff2'
 
+# Inter: the Obsidian style's text font, variable weight, one file per script
+# (the browser fetches the ones a page uses).
+echo "  inter/ (css + woff2 subsets)"
+curl -fsSL "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-$INTER.tgz" \
+  | tar -xz -C "$tmp" --one-top-level=inter --strip-components=1
+node "$root/scripts/inter.mjs" "$tmp/inter" inter
+
 {
   echo "Pinned vendor versions (refresh with scripts/vendor.sh):"
   echo "  markdown-it            $MARKDOWN_IT"
@@ -98,6 +106,7 @@ curl -fsSL "https://registry.npmjs.org/katex/-/katex-$KATEX.tgz" \
   echo "  katex                  $KATEX"
   echo "  mermaid                $MERMAID"
   echo "  morphdom               $MORPHDOM"
+  echo "  inter (fontsource)     $INTER"
 } > VERSIONS.txt
 
 echo "done."

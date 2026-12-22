@@ -185,7 +185,7 @@ check(
 check('unknown fence language stays plain', content:find('language-text mdpv-hl">plain fenced block', 1, true) ~= nil)
 check(
   'code blocks carry a copy button',
-  content:find('<div class="mdpv%-pre"><pre>') ~= nil and content:find('class="mdpv%-copy"') ~= nil
+  content:find('<div class="mdpv%-pre"[^>]*><pre') ~= nil and content:find('class="mdpv%-copy"') ~= nil
 )
 check('strikethrough rendered', content:find('<s>strikethrough</s>', 1, true) ~= nil)
 check('autolinked bare URL', content:find('<a href="https://example.com">https://example.com</a>', 1, true) ~= nil)
@@ -218,8 +218,9 @@ check('emoji shortcode expanded', content:find('\240\159\154\128', 1, true) ~= n
 check('frontmatter table with keys', content:find('<th>title</th>', 1, true) ~= nil)
 check('frontmatter table marked as GitHub does', content:find('data-table-type="yaml-metadata"', 1, true) ~= nil)
 check('frontmatter value cell', content:find('FRONTMATTER_TITLE_VALUE</td>', 1, true) ~= nil)
-check('frontmatter list joined', content:find('alpha, beta', 1, true) ~= nil)
-check('frontmatter nested map flattened', content:find('status: passing, ci: local', 1, true) ~= nil)
+local text = content:gsub('<[^>]*>', '')
+check('frontmatter list joined', text:find('alpha, beta', 1, true) ~= nil)
+check('frontmatter nested map flattened', text:find('status: passing, ci: local', 1, true) ~= nil)
 check('frontmatter not rendered as markdown', content:find('<p>title:', 1, true) == nil)
 
 -- Outline: a dedicated floating overlay, built from the slugged headings
@@ -297,6 +298,33 @@ check(
   'safe wikilink still resolves',
   plain:find('<a href="/f/' .. plain_token .. '/second.md">second</a>', 1, true) ~= nil
 )
+
+-- Constructs that used to render wrong.
+vim.cmd.edit(root .. '/tests/fixtures/regressions.md')
+local reg_url = assert(require('mdpv').open(0), 'regressions preview failed to open')
+local reg_file = '/f/' .. reg_url:match('/p/(%x+)$') .. '/img.png'
+local reg = (dump(reg_url):match('<article id="content".-</article>')) or ''
+local function has(s)
+  return reg:find(s, 1, true) ~= nil
+end
+check('folded frontmatter text is kept', has('<td>first line second line</td>'))
+check('unindented frontmatter list', has('<span class="mdpv-item">one</span>, <span class="mdpv-item">two</span>'))
+check('heading ids never collide', has('id="setup"') and has('id="setup-1"') and has('id="setup-1-1"'))
+check('emoji dropped from heading ids', has('id="-launch"'))
+check('file names are not autolinked', has('Files README.md, main.rs and deploy.sh are'))
+check('www. is autolinked', has('<a href="http://www.example.com">www.example.com</a>'))
+check('shell variables are not math', has('Paths $HOME/bin:$PATH and US$5 are not math'))
+check('$x$ and $`…`$ are math', has('data-mdpv-src="x"') and has('data-mdpv-src="a+b"'))
+check('emoticons stay text', has('a:/b :/ here'))
+check('%% after a word is no comment', has('"100%%" to "50%%" stays whole'))
+check('repeated footnote references share a number', not has('1:1</a>') and has('↩<sup>2</sup>'))
+check('callout metadata is dropped', has('<span>Sized callout</span>'))
+check('tables scroll in a wrapper', reg:find('<div class="mdpv%-table"[^>]*><table') ~= nil)
+check('long paths can break after separators', has('src/<wbr>server/<wbr>authentication/'))
+check('short code in a cell stays whole', has('<code class="mdpv-nowrap">--json</code>'))
+check('srcset resolves like src', has(('srcset="%s 1x, %s 2x"'):format(reg_file, reg_file)))
+check('<picture> follows the page theme', reg:find('<source media="[notal ]+"[^>]* data%-scheme="dark"') ~= nil)
+check('box drawings are marked', has('class="mdpv-pre mdpv-art"'))
 
 require('mdpv').stop()
 

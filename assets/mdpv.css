@@ -88,6 +88,42 @@ main {
   color: var(--mdpv-fg-muted);
 }
 
+/* The block under the editor cursor (follow mode): a bar in the page gutter,
+ * at the same place whatever the block is nested in or scrolls inside. */
+@supports (anchor-name: --a) {
+  .markdown-body .mdpv-cursor {
+    anchor-name: --mdpv-cursor;
+  }
+  .markdown-body:has(.mdpv-cursor) {
+    position: relative;
+
+    &::after {
+      display: block;
+      position: absolute;
+      position-anchor: --mdpv-cursor;
+      top: anchor(top);
+      bottom: anchor(bottom);
+      left: 12px;
+      width: 3px;
+      content: '';
+      background-color: var(--mdpv-accent-border);
+      border-radius: 3px;
+      opacity: 0.75;
+    }
+    @media (max-width: 767px) {
+      &::after {
+        left: 5px;
+      }
+    }
+  }
+}
+
+.markdown-body.mdpv-empty::before {
+  display: block;
+  color: var(--mdpv-fg-muted);
+  content: 'Nothing to preview yet.';
+}
+
 /* --- Shared chrome ------------------------------------------------------------ */
 
 /* Chrome rows set their own display; `hidden` must still win. */
@@ -195,6 +231,37 @@ main {
     top: -1px;
     right: -1px;
     box-shadow: 0 0 0 2px var(--mdpv-bg);
+  }
+}
+
+/* Why the page stopped updating, next to the button. */
+#fab-status {
+  position: absolute;
+  top: 50%;
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--mdpv-fg);
+  white-space: nowrap;
+  background-color: var(--mdpv-bg-subtle);
+  border: 1px solid var(--mdpv-border);
+  border-radius: 2em;
+  translate: 0 -50%;
+
+  &:empty {
+    display: none;
+  }
+  :root[data-fab$='r'] & {
+    right: 50px;
+  }
+  :root[data-fab$='l'] & {
+    left: 50px;
+  }
+}
+
+/* No gutter to sit in: stay out of the text's way until wanted. */
+@media (max-width: 1130px) {
+  :root:is([data-status='live'], [data-status='static']) #mdpv-fab:not(:hover, :focus-within, .dragging) {
+    opacity: 0.45;
   }
 }
 
@@ -573,9 +640,10 @@ main {
   text-overflow: ellipsis;
 }
 
-/* Expanded. The background layers are scroll shadows (local attachment):
+/* Expanded: on hover or focus, and for good (.pinned) in a window with room
+ * beside the text column. The background layers are scroll shadows (local attachment):
  * soft shading shows at an edge only while more rows hide past it. */
-#mdpv-toc:not(.pointer-away):is(.open, :focus-within) {
+#mdpv-toc:is(.pinned, :not(.pointer-away):is(.open, :focus-within)) {
   --mdpv-toc-slide: 6px;
 
   :root[data-toc$='l'] & {
@@ -653,6 +721,52 @@ main {
   }
 }
 
+/* Pinned it is part of the page, not a card over it. */
+#mdpv-toc.pinned {
+  width: 280px;
+
+  &#mdpv-toc #outline-list {
+    max-height: calc(100vh - 2 * var(--mdpv-edge) - 52px);
+    padding-bottom: 28px;
+    background-image: none;
+    border-color: transparent;
+    box-shadow: none;
+    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
+  }
+  &#mdpv-toc .toc-text {
+    animation: none;
+  }
+}
+
+/* Narrow windows: the rail shrinks into the page's margin. */
+@media (max-width: 767px) {
+  #mdpv-toc:not(.dragging):is(.pointer-away, :not(.open, :focus-within)) {
+    :root[data-toc$='r'] & {
+      right: 0;
+    }
+    :root[data-toc$='l'] & {
+      left: 0;
+    }
+    #outline-list {
+      padding: 4px 2px;
+      background: none;
+      border: 0;
+    }
+    a {
+      padding: 4px 0;
+    }
+    .toc-bar {
+      width: 5px;
+    }
+    .outline-h1 .toc-bar {
+      width: 11px;
+    }
+    .outline-h2 .toc-bar {
+      width: 8px;
+    }
+  }
+}
+
 /* Labels slide in from the parked edge as the card opens. */
 @keyframes mdpv-toc-reveal {
   from {
@@ -676,27 +790,60 @@ main {
     border: 0;
   }
 
-  /* The block under the editor cursor (follow mode): a gutter bar, no
-   * layout shift. */
-  .mdpv-cursor {
-    position: relative;
-
-    &::before {
-      content: '';
-      position: absolute;
-      top: 2px;
-      bottom: 2px;
-      left: -16px;
-      width: 3px;
-      background-color: var(--mdpv-accent-border);
-      border-radius: 3px;
-      opacity: 0.7;
-    }
-  }
-
   /* Double-click → jump to source: the block confirms with a brief glow. */
   .mdpv-flash {
     animation: mdpv-flash 0.7s var(--mdpv-ease);
+  }
+
+  /* Tables. The vendored sheet makes the <table> itself the scroller; here its
+   * wrapper is (only when needed: tables.js), so cells keep table layout and
+   * the header sticks to the window. */
+  .mdpv-table {
+    margin-bottom: 16px;
+
+    > table {
+      display: table;
+      width: auto;
+      max-width: none;
+      margin-bottom: 0;
+      overflow: visible;
+      /* The same 1px grid with separate borders: collapsed ones stay behind
+       * when the header sticks. Each row draws the line above it, over its own
+       * background: one below could vanish under the next row's (rounding). */
+      border: solid var(--borderColor-default);
+      border-width: 0 0 1px 1px;
+      border-spacing: 0;
+      border-collapse: separate;
+
+      :is(th, td) {
+        border-width: 1px 1px 0 0;
+      }
+    }
+    &:not(.mdpv-scrolls) > table > thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: var(--bgColor-default);
+      box-shadow: 0 1px var(--borderColor-default);
+    }
+    &.mdpv-scrolls {
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--mdpv-border) transparent;
+      mask-image: linear-gradient(
+        to right,
+        transparent,
+        #000 var(--fade-start, 0px),
+        #000 calc(100% - var(--fade-end, 0px)),
+        transparent
+      );
+    }
+    :is(td, th) {
+      overflow-wrap: break-word;
+    }
+  }
+  .mdpv-nowrap {
+    white-space: nowrap;
   }
 
   /* Hover copy button. The wrapper anchors it to the block rather than the
@@ -710,6 +857,19 @@ main {
     }
     &:hover > .mdpv-copy {
       opacity: 1;
+    }
+    /* Language label, giving way to the copy button. */
+    &[data-lang]::before {
+      position: absolute;
+      top: 9px;
+      right: 14px;
+      font: 11px/1.4 var(--mdpv-mono);
+      color: var(--label, transparent);
+      pointer-events: none;
+      content: attr(data-lang);
+    }
+    &:is(:hover, :focus-within)::before {
+      visibility: hidden;
     }
   }
 
@@ -762,6 +922,21 @@ main {
   /* Obsidian callout kinds beyond GitHub's five, in the same visual
    * language (github-markdown-css styles note/tip/important/warning/caution). */
   .markdown-alert {
+    &.markdown-alert-note {
+      --mdpv-callout: var(--fgColor-accent);
+    }
+    &.markdown-alert-tip {
+      --mdpv-callout: var(--fgColor-success);
+    }
+    &.markdown-alert-important {
+      --mdpv-callout: var(--fgColor-done);
+    }
+    &.markdown-alert-warning {
+      --mdpv-callout: var(--fgColor-attention);
+    }
+    &.markdown-alert-caution {
+      --mdpv-callout: var(--fgColor-danger);
+    }
     &.markdown-alert-info,
     &.markdown-alert-todo {
       --mdpv-callout: var(--mdpv-accent-fg);
@@ -807,10 +982,17 @@ main {
         .markdown-alert-quote
       ) {
       border-left-color: var(--mdpv-callout-border);
+    }
 
-      .markdown-alert-title {
-        color: var(--mdpv-callout);
-      }
+    /* Its own kind's color, not that of a callout around it; doubled to
+     * outrank GitHub's per-kind rules. */
+    &.markdown-alert > .markdown-alert-title {
+      color: var(--mdpv-callout);
+    }
+    /* A title that wraps needs leading; on one line, GitHub's 16px stay. */
+    > .markdown-alert-title > span {
+      margin-block: -2px;
+      line-height: 1.25;
     }
 
     /* Foldable callouts ([!type]- / [!type]+) are <details>; the chevron
@@ -878,7 +1060,24 @@ main {
       border-radius: 6px;
     }
     &.mdpv-error {
+      display: block;
+      padding-left: 16px;
+      font-variant-ligatures: none;
       border-left: 4px solid var(--mdpv-attention);
+
+      svg {
+        display: block;
+        margin: 0 auto;
+        opacity: 0.4;
+      }
+      &::after {
+        display: block;
+        margin-top: 8px;
+        font: 12px/1.5 var(--mdpv-mono);
+        color: var(--mdpv-attention);
+        white-space: pre-wrap;
+        content: attr(data-error);
+      }
     }
     &:hover .mdpv-diagram-controls,
     &.mdpv-zoomed .mdpv-diagram-controls {

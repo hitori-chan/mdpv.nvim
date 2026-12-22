@@ -36,8 +36,10 @@ export function setPref(key, value, persist = true) {
     root.dataset[key] = value;
     for (const fn of listeners[key] ?? []) fn(value);
   };
-  if (REFLOW.has(key)) keepPlace(apply);
-  else apply();
+  if (REFLOW.has(key)) {
+    keepPlace(apply);
+    startGlide(200); // the scroll it causes isn't the reader's
+  } else apply();
   if (persist) post('prefs', { [key]: value });
 }
 
@@ -53,11 +55,26 @@ export function applyPrefs(prefs) {
 // not be mistaken for the reader scrolling: scroll sync and the outline spy
 // stand down until the glide has settled.
 let glideUntil = 0;
-export const gliding = () => performance.now() < glideUntil;
+let glideId = 0;
+
+function startGlide(ms) {
+  glideUntil = performance.now() + ms;
+  glideId += 1;
+  return glideId;
+}
+
+/** Is a glide (or the one glide() returned as `id`) under way? */
+export const gliding = (id = glideId) => id === glideId && performance.now() < glideUntil;
 
 export function glide(top, behavior = 'smooth') {
-  glideUntil = performance.now() + 1200;
+  const id = startGlide(behavior === 'smooth' ? 1200 : 200);
   window.scrollTo({ top: Math.max(0, top), behavior });
+  return id;
+}
+
+// The reader taking over ends a glide: nothing scrolls them back.
+for (const event of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+  addEventListener(event, () => (glideUntil = 0), { capture: true, passive: true });
 }
 
 // Where scroll sync and the outline spy aim in the viewport: the upper
@@ -67,28 +84,34 @@ export const ANCHOR = 0.35;
 /** Document y of an element's top edge. */
 export const pageY = (el) => el.getBoundingClientRect().top + window.scrollY;
 
-/** Run `change` (a reflow) without moving what the reader is looking at: the
- *  block under the viewport anchor stays put, at the same point within it.
- *  Browser scroll anchoring can't: margins and widths change around it. */
-function keepPlace(change) {
+/** Run `change` (a reflow, a new rendering) without moving what the reader is
+ *  looking at: the block under the viewport anchor stays put, at the same
+ *  point within it. Browser scroll anchoring can't: margins and widths change
+ *  around it, and it gives up when its node goes away. */
+export function keepPlace(change) {
   const probe = innerHeight * ANCHOR;
-  let el = null;
+  const spots = []; // the blocks above the anchor, nearest first
   if (scrollY > 0) {
-    // Last visible block starting above the anchor (document order).
-    for (const b of document.querySelectorAll('#content [data-source-line]')) {
-      const r = b.getBoundingClientRect();
-      if (r.height === 0) continue; // folded away
-      if (r.top > probe) break;
-      el = b;
+    const blocks = document.querySelectorAll('#content [data-source-line]');
+    for (let i = bisect(blocks, probe, (b) => b.getBoundingClientRect().top); i >= 0 && spots.length < 8; i -= 1) {
+      const rect = blocks[i].getBoundingClientRect();
+      if (rect.height > 0) spots.push({ el: blocks[i], rect }); // else folded away
     }
   }
-  const before = el?.getBoundingClientRect();
+  root.style.overflowAnchor = 'none';
   change();
-  if (!before) return;
-  const after = el.getBoundingClientRect();
-  const into = Math.min(probe - before.top, before.height) / before.height;
-  const past = Math.max(0, probe - before.bottom); // anchor in the gap below it
-  glide(scrollY + after.top + into * after.height + past - probe, 'instant');
+  const spot = spots.find(({ el }) => el.isConnected && el.getBoundingClientRect().height > 0);
+  if (spot) {
+    const { rect } = spot;
+    const now = spot.el.getBoundingClientRect();
+    const into = Math.min(probe - rect.top, rect.height) / rect.height;
+    const past = Math.max(0, probe - rect.bottom); // anchor in the gap below it
+    const by = now.top + into * now.height + past - probe;
+    if (Math.abs(by) >= 1) window.scrollBy({ top: by, behavior: 'instant' });
+  }
+  requestAnimationFrame(() => {
+    root.style.overflowAnchor = '';
+  });
 }
 
 /** Rightmost index in `els` whose measure(el) <= limit, or -1. */

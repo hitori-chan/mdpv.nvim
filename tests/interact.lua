@@ -175,6 +175,43 @@ local edit_ok, edit_out = edit.finish()
 check('edited code arrives highlighted, never plain', edit_ok and edit_out:find('CLEAN HIGHLIGHTED', 1, true), edit_out)
 vim.api.nvim_buf_set_lines(buf, greet_line, greet_line + 1, false, {})
 
+-- --- Edits elsewhere leave the reader's place and the diagrams alone ---------------
+
+local original = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+vim.api.nvim_buf_set_lines(buf, -1, -1, false, { '', '***' }) -- the same block twice, far apart
+vim.api.nvim_buf_set_lines(buf, 11, 11, false, { '', '***', '' })
+local stable = drive('stable', url)
+check('reading further down', stable.saw('READY'))
+vim.api.nvim_buf_set_lines(buf, 12, 13, false, { 'Inserted above.', '', 'And more.', '', 'And more.' })
+local _, stable_out = stable.finish()
+check('text inserted above does not move the page', stable_out:find('STABLE 0 ', 1, true) ~= nil, stable_out)
+check('an unchanged diagram is not redrawn', stable_out:find('SAME', 1, true) ~= nil, stable_out)
+check('only the edited blocks are touched', stable_out:find('ADDED 3\n', 1, true) ~= nil, stable_out)
+vim.api.nvim_buf_set_lines(buf, 0, -1, false, original)
+
+-- --- The page opens at the cursor and keeps up with typing -------------------------
+
+local function line_of(text)
+  for i, l in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
+    if l == text then
+      return i
+    end
+  end
+end
+vim.api.nvim_win_set_cursor(0, { assert(line_of('### Media')), 0 })
+local typing = drive('typing', url)
+check('page opens at the cursor', typing.saw('AT '))
+local callouts = assert(line_of('### Callouts'))
+vim.api.nvim_win_set_cursor(0, { callouts, 0 })
+vim.cmd('doautocmd CursorMoved')
+vim.wait(120) -- the page is still scrolling there when the edit lands
+vim.api.nvim_buf_set_lines(buf, callouts, callouts, false, { '', 'Typed here.' })
+local _, typing_out = typing.finish()
+local off = tonumber(typing_out:match('CURSOR (%d+)'))
+check('typing does not cut the scroll to the cursor short', off ~= nil and off < 5, typing_out)
+vim.api.nvim_buf_set_lines(buf, callouts, callouts + 2, false, {})
+vim.api.nvim_win_set_cursor(0, { 1, 0 })
+
 -- --- Keyboard layer ----------------------------------------------------------------
 
 local keys = drive('keys', url)

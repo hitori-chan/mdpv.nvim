@@ -4,16 +4,19 @@
 import { highlightCode, startHighlighter } from './highlight.js';
 import { initOutline } from './outline.js';
 import { createRenderer } from './render.js';
+import { schemePictures } from './scheme.js';
 import { initSync } from './sync.js';
+import { initTables } from './tables.js';
 import { retheme, typeset } from './typeset.js';
 import { initUI } from './ui.js';
-import { applyPrefs, post, setToken } from './util.js';
+import { applyPrefs, keepPlace, post, setToken } from './util.js';
 
 // {token, title, md, revision, epoch, modifiable, features, static?, base?}
 // — embedded server-side for an instant first paint, then dropped so the
 // source isn't kept twice.
 const bootEl = document.getElementById('mdpv-boot');
 const BOOT = JSON.parse(bootEl.textContent);
+const CURSOR = +bootEl.dataset.line;
 bootEl.remove();
 setToken(BOOT.token);
 
@@ -27,6 +30,7 @@ const article = document.getElementById('content');
 startHighlighter(() => highlightCode(article));
 const render = createRenderer(article, FEATURES, { tasks: LIVE });
 const outline = initOutline(article);
+const tables = initTables(article);
 const sync = initSync(article, { live: LIVE, scrollSync: SCROLL_SYNC, outline });
 
 let generation = 0;
@@ -36,7 +40,10 @@ const ui = initUI({
   live: LIVE,
   scrollSync: SCROLL_SYNC,
   outline,
-  onTheme: () => retheme(article, current(generation)),
+  onTheme: () => {
+    schemePictures(article);
+    retheme(article, current(generation));
+  },
 });
 
 // --- Rendering ---------------------------------------------------------------
@@ -57,19 +64,37 @@ function paint() {
   }
   deferred = false;
   generation += 1;
-  const x = scrollX;
-  const y = scrollY;
-  render(doc.src, { base: doc.base, bust: doc.epoch > 1 ? doc.epoch : 0, readonly: doc.readonly });
-  // Typesetting first: its loads start before the refreshes below force the
-  // first layout (which can wait on fonts); its DOM work runs after them.
-  typeset(article, FEATURES, current(generation));
-  sync.refresh();
-  outline.refresh();
+  const update = () => {
+    render(doc.src, { base: doc.base, bust: doc.epoch > 1 ? doc.epoch : 0, readonly: doc.readonly });
+    article.classList.toggle('mdpv-empty', article.childElementCount === 0);
+    // Typesetting first: its loads start before the refreshes below force the
+    // first layout (which can wait on fonts); its DOM work runs after them.
+    typeset(article, FEATURES, current(generation));
+    tables.refresh();
+    sync.refresh();
+  };
   if (firstPaint) {
     firstPaint = false;
-    if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+    update();
+    // The browser restores the place on a reload.
+    const reloaded = performance.getEntriesByType('navigation')[0]?.type === 'reload';
+    const target = reloaded ? null : hashTarget();
+    target?.scrollIntoView();
+    sync.open(CURSOR, !target && !reloaded);
+  } else if (sync.chasing()) {
+    update();
+    sync.chase();
   } else {
-    scrollTo(x, y);
+    keepPlace(update);
+  }
+  outline.refresh();
+}
+
+function hashTarget() {
+  try {
+    return document.getElementById(decodeURIComponent(location.hash.slice(1)));
+  } catch {
+    return null; // a stray % in the hash
   }
 }
 

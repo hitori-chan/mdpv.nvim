@@ -7,6 +7,7 @@
 // attribute on <html> that CSS renders from, persisted by the editor.
 
 import { OCTICON } from './icons.js';
+import { onSystemScheme } from './scheme.js';
 import { cornerDrag, flag, glide, onPref, pref, root, setPref, togglePref } from './util.js';
 
 const $ = (id) => document.getElementById(id);
@@ -50,7 +51,8 @@ export function initUI({ article, live, scrollSync, outline, onTheme }) {
     document.querySelector('meta[name="color-scheme"]').content = theme === 'auto' ? 'light dark' : theme;
     onTheme();
   });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  onPref('style', onTheme); // diagrams take their colors from the style
+  onSystemScheme(() => {
     if (pref('theme') === 'auto') onTheme();
   });
 
@@ -122,6 +124,8 @@ export function initUI({ article, live, scrollSync, outline, onTheme }) {
     status(state, text, tip) {
       root.dataset.status = state;
       statusText.textContent = text;
+      // The page has stopped following the buffer: say so next to the button.
+      $('fab-status').textContent = state === 'live' || state === 'static' ? '' : text;
       fabButton.title = `mdpv — ${tip} (m)`;
     },
   };
